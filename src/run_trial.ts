@@ -1,11 +1,12 @@
 import {
+  resolve_deadline,
   type StimBank,
   type TaskSettings,
   type TrialBuilder,
   type TrialSnapshot
 } from "psyflow-web";
 
-import { CHOICE_GAMBLE, CHOICE_SAFE, normalizeCondition, sampleOffer } from "./utils";
+import { CHOICE_GAMBLE, CHOICE_SAFE, type Offer } from "./utils";
 
 interface DecisionOutcome {
   responseKey: string;
@@ -22,6 +23,7 @@ function normalizeKey(value: unknown): string {
 }
 
 function asNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -29,31 +31,6 @@ function asNumber(value: unknown): number | null {
 function getTriggerCode(triggerMap: Record<string, unknown>, key: string, fallback: number): number {
   const value = Number(triggerMap[key]);
   return Number.isFinite(value) ? value : fallback;
-}
-
-function resolveDuration(value: unknown, fallback: number | number[]): number | number[] {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (Array.isArray(value) && value.length > 0) {
-    if (value.length === 1) {
-      const parsed = Number(value[0]);
-      return Number.isFinite(parsed) ? parsed : fallback;
-    }
-    if (value.length >= 2) {
-      const a = Number(value[0]);
-      const b = Number(value[1]);
-      if (Number.isFinite(a) && Number.isFinite(b)) {
-        return [a, b];
-      }
-    }
-  }
-  return fallback;
-}
-
-function resolveNumber(value: unknown, fallback: number): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function readDecisionOutcome(snapshot: TrialSnapshot, safeKey: string, gambleKey: string): DecisionOutcome {
@@ -64,7 +41,7 @@ function readDecisionOutcome(snapshot: TrialSnapshot, safeKey: string, gambleKey
       responseKey: "",
       chosenOption: "",
       timedOut: true,
-      rtS: asNumber(snapshot.units.decision?.rt ?? snapshot.units.decision?.response_time),
+      rtS: null,
       choseGamble: null
     };
   }
@@ -73,7 +50,7 @@ function readDecisionOutcome(snapshot: TrialSnapshot, safeKey: string, gambleKey
     responseKey,
     chosenOption: choseGamble ? CHOICE_GAMBLE : CHOICE_SAFE,
     timedOut: false,
-    rtS: asNumber(snapshot.units.decision?.rt ?? snapshot.units.decision?.response_time),
+    rtS: asNumber(snapshot.units.decision?.rt),
     choseGamble
   };
 }
@@ -87,7 +64,7 @@ function toRecord(value: unknown): Record<string, unknown> {
 
 export function run_trial(
   trial: TrialBuilder,
-  condition: string,
+  offer: Offer,
   context: {
     settings: TaskSettings;
     stimBank: StimBank;
@@ -96,12 +73,9 @@ export function run_trial(
   }
 ): TrialBuilder {
   const { settings, stimBank, block_id, block_idx } = context;
-  const conditionName = normalizeCondition(condition);
-  const trialId = Number(trial.trial_id);
-  const resolvedTrialId = Number.isFinite(trialId) ? trialId : 0;
-  const trialIndex = Number(trial.trial_index);
-  const resolvedTrialIndex = Number.isFinite(trialIndex) ? trialIndex : 0;
-  const blockTrialNumber = resolvedTrialIndex + 1;
+  const conditionName = offer.condition;
+  const trialId = trial.trial_id;
+  const blockTrialNumber = trial.trial_index + 1;
 
   const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
   const choiceSafeTrigger = getTriggerCode(triggerMap, "choice_safe", 31);
@@ -114,13 +88,12 @@ export function run_trial(
   const choiceLabels = toRecord(settings.choice_labels);
   const safeLabel = String(choiceLabels[CHOICE_SAFE] ?? CHOICE_SAFE);
   const gambleLabel = String(choiceLabels[CHOICE_GAMBLE] ?? CHOICE_GAMBLE);
-  const feedbackTemplate = String(settings.feedback_choice_template ?? "你选择了 {choice_label}");
+  const feedbackTemplate = String(settings.feedback_choice_template);
 
-  const offer = sampleOffer(settings, conditionName, block_idx, resolvedTrialId, resolvedTrialIndex);
-  const fixationDuration = resolveDuration(settings.fixation_duration, 0.5);
-  const decisionDeadline = resolveNumber(settings.decision_deadline, 4.0);
-  const feedbackDuration = resolveNumber(settings.feedback_duration, 0.7);
-  const itiDuration = resolveDuration(settings.iti_duration, 0.5);
+  const fixationDuration = settings.fixation_duration as number[];
+  const decisionDeadline = Number(settings.decision_deadline);
+  const feedbackDuration = Number(settings.feedback_duration);
+  const itiDuration = settings.iti_duration as number[];
 
   trial
     .unit("fixation")
@@ -128,7 +101,7 @@ export function run_trial(
     .setContext({
       trial_id: trialId,
       phase: "fixation",
-      deadline_s: fixationDuration,
+      deadline_s: resolve_deadline(fixationDuration),
       valid_keys: [],
       block_id,
       condition_id: conditionName,
@@ -140,7 +113,7 @@ export function run_trial(
       },
       stim_id: "fixation"
     })
-    .show({ duration: fixationDuration })
+    .show({ onset_trigger: Number(triggerMap.fixation_onset), duration: fixationDuration })
     .to_dict();
 
   trial
@@ -174,7 +147,7 @@ export function run_trial(
     .setContext({
       trial_id: trialId,
       phase: "decision",
-      deadline_s: decisionDeadline,
+      deadline_s: resolve_deadline(decisionDeadline),
       valid_keys: responseKeys,
       block_id,
       condition_id: conditionName,
@@ -191,8 +164,7 @@ export function run_trial(
     })
     .captureResponse({
       keys: responseKeys,
-      correct_keys: responseKeys,
-      duration: decisionDeadline,
+      onset_trigger: Number(triggerMap.decision_onset), duration: decisionDeadline,
       response_trigger: {
         [safeKey]: choiceSafeTrigger,
         [gambleKey]: choiceGambleTrigger
@@ -217,7 +189,7 @@ export function run_trial(
     .setContext({
       trial_id: trialId,
       phase: "feedback",
-      deadline_s: feedbackDuration,
+      deadline_s: resolve_deadline(feedbackDuration),
       valid_keys: [],
       block_id,
       condition_id: conditionName,
@@ -230,7 +202,7 @@ export function run_trial(
       },
       stim_id: "feedback"
     })
-    .show({ duration: feedbackDuration })
+    .show({ onset_trigger: Number(triggerMap.feedback_onset), duration: feedbackDuration })
     .to_dict();
 
   trial
@@ -239,7 +211,7 @@ export function run_trial(
     .setContext({
       trial_id: trialId,
       phase: "iti",
-      deadline_s: itiDuration,
+      deadline_s: resolve_deadline(itiDuration),
       valid_keys: [],
       block_id,
       condition_id: conditionName,
@@ -251,13 +223,16 @@ export function run_trial(
       },
       stim_id: "fixation"
     })
-    .show({ duration: itiDuration })
+    .show({ onset_trigger: Number(triggerMap.iti_onset), duration: itiDuration })
     .to_dict();
 
   trial.finalize((snapshot, _runtime, helpers) => {
     const outcome = readDecisionOutcome(snapshot, safeKey, gambleKey);
     helpers.setTrialState("condition", conditionName);
+    helpers.setTrialState("condition_id", conditionName);
     helpers.setTrialState("offer_id", offer.offer_id);
+    helpers.setTrialState("terminal_ev_safe", offer.terminal_ev_safe);
+    helpers.setTrialState("terminal_ev_gamble", offer.terminal_ev_gamble);
     helpers.setTrialState("response_key", outcome.responseKey);
     helpers.setTrialState("chosen_option", outcome.chosenOption);
     helpers.setTrialState("timed_out", outcome.timedOut);

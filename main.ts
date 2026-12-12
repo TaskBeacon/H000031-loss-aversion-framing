@@ -19,7 +19,7 @@ import {
 
 import configText from "./config/config.yaml?raw";
 import { run_trial } from "./src/run_trial";
-import { summarizeBlock, summarizeConditionRates, summarizeOverall } from "./src/utils";
+import { buildOffers, generateOffers, summarizeBlock, summarizeConditionRates, summarizeOverall } from "./src/utils";
 
 function buildWaitTrial(
   meta: { trial_id: string; condition: string; trial_index: number },
@@ -34,7 +34,7 @@ function buildWaitTrial(
     condition: meta.condition
   });
   trial.unit(unitLabel).addStim(...stimInputs).waitAndContinue();
-  return trial.build();
+  return trial.excludeFromReduced().build();
 }
 
 export async function run(root: HTMLElement): Promise<void> {
@@ -63,6 +63,7 @@ export async function run(root: HTMLElement): Promise<void> {
     stimBank,
     buildTrials: (): CompiledTrial[] => {
       reset_trial_counter();
+      const offers = buildOffers(settings);
       const compiledTrials: CompiledTrial[] = [];
       const totalBlocks = Math.max(1, Number(settings.total_blocks ?? 1));
       const trialPerBlock = Math.max(
@@ -93,8 +94,8 @@ export async function run(root: HTMLElement): Promise<void> {
             seconds: 3,
             block_id: blockId,
             trial_id_prefix: `countdown_${blockId}`,
-            stim: { color: "white", height: 3.5 }
-          })
+            stim: { color: "white", height: 52 }
+          }).map(t => ({...t, exclude_from_reduced: true}))
         );
 
         const block = new BlockUnit({
@@ -102,16 +103,21 @@ export async function run(root: HTMLElement): Promise<void> {
           block_idx: blockIndex,
           settings,
           n_trials: trialPerBlock
-        }).generate_conditions();
+        }).generate_conditions({func:generateOffers, args:[blockIndex, settings.offer_banks]});
 
-        block.conditions.forEach((condition, trialIndex) => {
+        block.conditions.forEach((id, trialIndex) => {
+          const offer = offers.get(id)!;
           const trial = new TrialBuilder({
             trial_id: next_trial_id(),
             block_id: blockId,
             trial_index: trialIndex,
-            condition: String(condition)
+            condition: offer.condition
           });
-          run_trial(trial, String(condition), {
+          trial.setTrialState("subject_id", settings.subject_id);
+          trial.setTrialState("run_mode", settings.preview_mode === "demo" ? "demo" : "human");
+          trial.setTrialState("schedule_seed", block.seed);
+          trial.setTrialState("block_idx", blockIndex);
+          run_trial(trial, offer, {
             settings,
             stimBank,
             block_id: blockId,

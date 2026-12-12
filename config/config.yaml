@@ -1,30 +1,26 @@
-subinfo_fields:
+﻿subinfo_fields:
   - name: subject_id
     type: int
     constraints:
       min: 101
       max: 999
       digits: 3
-
 subinfo_mapping:
   subject_id: 受试者编号（3位）
   Participant Information: 被试信息
   registration_failed: 注册失败
   registration_successful: 注册成功
   invalid_input: "{field} 输入无效"
-
 window:
   size: [1280, 720]
   units: pix
   screen: 0
-  bg_color: gray
-  fullscreen: true
-  fullscreen_lock_escape: true
+  bg_color: black
+  fullscreen: false
   monitor_width_cm: 35.5
   monitor_distance_cm: 60
-
 task:
-  task_name: loss_aversion_framing_preview
+  task_name: loss_aversion_framing
   delta: 1
   save_path: ./outputs/human
   total_blocks: 3
@@ -45,11 +41,17 @@ task:
     gamble: 方案B（风险）
   feedback_choice_template: "你选择了 {choice_label}"
   seed_mode: same_across_sub
-  overall_seed: 2025
   language: Chinese
   voice_name: zh-CN-YunyangNeural
   voice_enabled: false
-  enable_logging: true
+  overall_seed: 2025
+  offer_text:
+    heading: "请选择一个方案"
+    budget: "你获得 {budget} 元预算。"
+    mixed: "本题没有初始预算。"
+    keep: "保留 {amount} 元"
+    lose: "损失 {amount} 元"
+    gain: "获得 {amount} 元"
   offer_banks:
     gain_frame:
       - offer_id: gain_100_80
@@ -83,11 +85,11 @@ task:
         sure_loss: 40
         gamble_loss: 100
         gamble_loss_prob: 0.4
-      - offer_id: loss_120_36
+      - offer_id: loss_120_48
         endowment: 120
-        sure_loss: 36
+        sure_loss: 48
         gamble_loss: 120
-        gamble_loss_prob: 0.3
+        gamble_loss_prob: 0.4
       - offer_id: loss_150_45
         endowment: 150
         sure_loss: 45
@@ -114,28 +116,22 @@ task:
         gamble_gain: 70
         gamble_loss: 50
         gamble_gain_prob: 0.5
-  input_mode: keyboard
-  hide_cursor: true
-  force_quit_enabled: true
-  force_quit_shortcut: ctrl+q
-
 timing:
   fixation_duration: [0.4, 0.7]
   decision_deadline: 4.0
   feedback_duration: 0.7
   iti_duration: [0.4, 0.8]
-
 stimuli:
   instruction_text:
     type: text
     text: |
-      损失厌恶与框架任务
+      方案选择任务
 
       每一试次你会看到两个方案：
       方案A（确定）与方案B（风险）。
 
       按 F 选择方案A，按 J 选择方案B。
-      请尽量根据直觉做出选择。
+      金额为假设金额，每题相互独立。请在 4 秒内按自己的偏好选择。
 
       按空格键开始。
     color: white
@@ -143,7 +139,6 @@ stimuli:
     wrapWidth: 980
     pos: [0, 80]
     font: SimHei
-
   fixation:
     type: text
     text: "+"
@@ -151,16 +146,14 @@ stimuli:
     height: 44
     pos: [0, 0]
     font: SimHei
-
   frame_label:
     type: text
     text: "{frame_label}"
-    color: "#f2e64c"
+    color: [0.95, 0.9, 0.3]
     height: 34
     pos: [0, 255]
     wrapWidth: 880
     font: SimHei
-
   scenario_text:
     type: text
     text: "{scenario_text}"
@@ -169,25 +162,22 @@ stimuli:
     pos: [0, 170]
     wrapWidth: 960
     font: SimHei
-
   safe_option_text:
     type: text
     text: "{safe_option_text}"
-    color: "#59e659"
+    color: [0.35, 0.9, 0.35]
     height: 30
     pos: [-320, 20]
-    wrapWidth: 360
+    wrapWidth: 500
     font: SimHei
-
   gamble_option_text:
     type: text
     text: "{gamble_option_text}"
-    color: "#59bff2"
+    color: [0.35, 0.75, 1.0]
     height: 30
     pos: [320, 20]
-    wrapWidth: 360
+    wrapWidth: 500
     font: SimHei
-
   key_hint:
     type: text
     text: "按 {safe_key} 选方案A（确定）    按 {gamble_key} 选方案B（风险）"
@@ -196,7 +186,6 @@ stimuli:
     pos: [0, -220]
     wrapWidth: 980
     font: SimHei
-
   feedback_choice:
     type: text
     text: "{chosen_text}"
@@ -205,16 +194,14 @@ stimuli:
     wrapWidth: 960
     pos: [0, -20]
     font: SimHei
-
   feedback_timeout:
     type: text
     text: "超时：本试次未作答"
-    color: "#ff7373"
+    color: [1.0, 0.45, 0.45]
     height: 34
     wrapWidth: 960
     pos: [0, -20]
     font: SimHei
-
   block_break:
     type: text
     text: |
@@ -229,7 +216,6 @@ stimuli:
     height: 26
     wrapWidth: 980
     font: SimHei
-
   good_bye:
     type: text
     text: |
@@ -249,7 +235,6 @@ stimuli:
     height: 26
     wrapWidth: 980
     font: SimHei
-
 triggers:
   map:
     exp_onset: 1
@@ -263,13 +248,10 @@ triggers:
     choice_timeout: 33
     feedback_onset: 40
     iti_onset: 50
-
   driver:
     type: mock
     print_codes: true
-
   timing:
     post_delay_ms: 1
-
   policy:
     strict: false
